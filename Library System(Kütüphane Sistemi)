@@ -1,0 +1,620 @@
+import tkinter as tk
+from tkinter import messagebox, simpledialog
+import sqlite3
+
+
+class Kitap:
+   def __init__(self, ad, yazar, tur, odunc_alindi_mi, odunc_alan=False, raf=None, kitapevi=None, adet=1, odunc_tarihi=None):
+        self.ad = ad
+        self.yazar = yazar
+        self.tur = tur
+        self.odunc_alindi_mi = odunc_alindi_mi
+        self.odunc_alan = odunc_alan
+        self.raf = raf
+        self.kitapevi = kitapevi
+        self.adet = adet
+        self.odunc_tarihi = odunc_tarihi
+
+class Kutuphane:
+    def __init__(self):
+        self.conn = sqlite3.connect('kutuphane.db')
+        self.cursor = self.conn.cursor()
+        self.kitaplar = []  # Initialize empty list for book objects
+        
+        try:
+            # Check if table exists
+            self.cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='kitaplar'")
+            table_exists = self.cursor.fetchone()
+            
+            if not table_exists:
+                # Create new table with all columns
+                self.cursor.execute('''CREATE TABLE kitaplar
+                             (ad TEXT PRIMARY KEY,
+                             yazar TEXT,
+                             tur TEXT,
+                             odunc_alindi_mi INTEGER,
+                             odunc_alan TEXT,
+                             raf TEXT,
+                             kitapevi TEXT,
+                             adet INTEGER DEFAULT 1,
+                             odunc_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+                self.conn.commit()
+            else:
+                # Check for missing columns and add them
+                self.cursor.execute("PRAGMA table_info(kitaplar)")
+                columns = [column[1] for column in self.cursor.fetchall()]
+                
+                if 'adet' not in columns:
+                    self.cursor.execute("ALTER TABLE kitaplar ADD COLUMN adet INTEGER DEFAULT 1")
+                
+                if 'odunc_tarihi' not in columns:
+                    # Add column without default first
+                    self.cursor.execute("ALTER TABLE kitaplar ADD COLUMN odunc_tarihi TIMESTAMP")
+                    # Update existing rows with current timestamp
+                    self.cursor.execute("UPDATE kitaplar SET odunc_tarihi = CURRENT_TIMESTAMP WHERE odunc_alindi_mi = 1")
+                    # Modify column to have default value
+                    self.cursor.execute("CREATE TABLE kitaplar_new AS SELECT * FROM kitaplar")
+                    self.cursor.execute("DROP TABLE kitaplar")
+                    self.cursor.execute('''CREATE TABLE kitaplar
+                                 (ad TEXT PRIMARY KEY,
+                                 yazar TEXT,
+                                 tur TEXT,
+                                 odunc_alindi_mi INTEGER,
+                                 odunc_alan TEXT,
+                                 raf TEXT,
+                                 kitapevi TEXT,
+                                 adet INTEGER DEFAULT 1,
+                                 odunc_tarihi TIMESTAMP DEFAULT CURRENT_TIMESTAMP)''')
+                    self.cursor.execute("INSERT INTO kitaplar SELECT * FROM kitaplar_new")
+                    self.cursor.execute("DROP TABLE kitaplar_new")
+                
+                self.conn.commit()
+                
+        except sqlite3.Error as e:
+            print(f"Database error: {e}")
+            # Handle the error appropriately (e.g., show message to user)
+            messagebox.showerror("Database Error", f"An error occurred while setting up the database: {e}")
+    
+    def kitap_ekle(self, ad, yazar, tur, odunc_alan, raf, kitapevi):
+    # Check if the book already exists
+        self.cursor.execute("SELECT * FROM kitaplar WHERE ad=?", (ad,))
+        existing_book = self.cursor.fetchone()
+    
+        if existing_book:
+            # If book exists, increment the adet
+            new_adet = existing_book[7] + 1  # adet is the 8th column (index 7)
+            self.cursor.execute("UPDATE kitaplar SET adet=? WHERE ad=?", (new_adet, ad))
+            self.conn.commit()
+            return f"'{ad}' başlıklı kitabın adeti {new_adet} olarak güncellendi."
+        else:
+        # If book doesn't exist, add it
+            odunc_alindi_mi = 1 if odunc_alan else 0
+            yeni_kitap = Kitap(ad, yazar, tur, odunc_alindi_mi, odunc_alan, raf, kitapevi, adet=1)
+            self.kitaplar.append(yeni_kitap)
+            self.cursor.execute("INSERT INTO kitaplar VALUES (?,?,?,?,?,?,?,?,?)", 
+                           (ad, yazar, tur, odunc_alindi_mi, odunc_alan, raf, kitapevi, 1, None))
+            self.conn.commit()
+            return f"'{ad}' başlıklı kitap eklendi."
+
+    def kitap_ara(self, ad):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE LOWER(ad) LIKE ?", ('%' + ad + '%',)) 
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+
+    def kitap_tur_ara(self, tur):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE LOWER(tur) LIKE ?", ('%' + tur + '%',))
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+    
+    def yazar_ara(self, yazar):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE LOWER(yazar) LIKE ?", ('%' + yazar + '%',))
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+    
+    def kitapevi_ara(self, kitapevi):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE LOWER(kitapevi) LIKE ?", ('%' + kitapevi + '%',))
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+    
+    def raf_ara(self, raf):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE LOWER(raf) LIKE ?", ('%' + raf + '%',))
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+
+    def odunc_al(self, ad):
+        isim = simpledialog.askstring('Ödünç Al', 'Ödünç Alan Kişinin Adı, Soyadı, Sınıfı, Numarası, Tarih: ')
+        if isim is None or isim == "":
+            messagebox.showerror('Hata', 'Ödünç Alma İşlemi İptal Edildi')
+            return
+        kitap = self.kitap_ara(ad)
+        if kitap and not kitap[0].odunc_alindi_mi:
+            kitap[0].odunc_alindi_mi = True
+            kitap[0].odunc_alan = isim
+        # Update with current timestamp
+            self.cursor.execute("UPDATE kitaplar SET odunc_alindi_mi=1, odunc_alan=?, odunc_tarihi=CURRENT_TIMESTAMP WHERE ad=?", 
+                           (isim, ad))
+            self.conn.commit()
+            print(f"'{ad}' başlıklı kitap ödünç alındı. {isim} isimli kişi kitabı ödünç aldı.")
+            return f"'{ad}' başlıklı kitap ödünç alındı. {isim} isimli kişi kitabı ödünç aldı."
+        elif kitap:
+            print(f"'{ad}' başlıklı kitap zaten ödünç alınmış.")
+            return f"'{ad}' başlıklı kitap zaten ödünç alınmış."
+        else:
+            return f"'{ad}' başlıklı kitap bulunamadı."
+    
+    def iade_et(self, ad):
+        kitap = self.kitap_ara(ad)
+        if kitap and kitap[0].odunc_alindi_mi:
+            kitap[0].odunc_alindi_mi = False
+            self.cursor.execute("UPDATE kitaplar SET odunc_alindi_mi=0 WHERE ad=?", (ad,))
+            self.conn.commit()
+            print(f"'{ad}' başlıklı kitap iade edild.")
+            return f"'{ad}' başlıklí kitap iade edildi."
+        elif kitap:
+            print(f"'{ad}' başlıklí kitap zaten iade edilmiş.")
+            return f"'{ad}' başlıklí kitap zaten iade edilmiş."
+        else:
+            print(f"'{ad}' başlıklí kitap bulunamadı.")
+            return f"'{ad}' başlıklí kitap bulunamadı."
+    
+    def kitap_listele(self):
+        self.cursor.execute("SELECT * FROM kitaplar")
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+             kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6],row[7],)
+             kitap_listesi.append(kitap)
+             print(kitap)
+        return kitap_listesi
+    
+    def raf_ata(self, kitap_ad, raf_ad):
+        self.cursor.execute("UPDATE kitaplar SET raf=? WHERE ad=?", (raf_ad, kitap_ad))
+        self.conn.commit()
+        print(f"'{kitap_ad}' başlıklí kitap '{raf_ad}' rafına atandı.")
+        return f"'{kitap_ad}' başlıklí kitap '{raf_ad}' rafına atandı."
+    
+    def son_odunc_alinmalar(self):
+        self.cursor.execute("SELECT * FROM kitaplar WHERE odunc_alindi_mi=1 ORDER BY odunc_tarihi DESC")
+        kitaplar = self.cursor.fetchall()
+        kitap_listesi = []
+        for row in kitaplar:
+            kitap = Kitap(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8])
+            kitap_listesi.append(kitap)
+        return kitap_listesi
+
+class KutuphaneGUI:
+    def __init__(self, master):
+        self.master = master
+        self.master.title('Kütüphane Yönetim Sistemi')
+        self.kutuphane = Kutuphane()
+        self.kitaplar = self.kutuphane.kitaplar
+        self.ekle_button = tk.Button(master, text='Kitap Ekle', command=self.kitap_ekle)
+        self.ara_button = tk.Button(master, text='Kitap Ara', command=self.kitap_ara)
+        self.tur_ara_button = tk.Button(master, text='Tür Ara', command=self.tur_ara)
+        self.odunc_al_button = tk.Button(master, text='Ödünç Al', command=self.odunc_al)
+        self.iade_et_button = tk.Button(master, text='İade Et', command=self.iade_et)
+        self.sil_button = tk.Button(master, text='Kitap Sil', command=self.kitap_sil)
+        self.butun_kitaplar_button = tk.Button(master, text='Bütün Kitaplar (Yeni sekme)', command=self.butun_kitaplar, state = 'normal')
+        self.listele_button = tk.Button(master, text='Kitap Listele', command=self.kitap_listele, state='normal')
+        self.clear_button = tk.Button(master, text='Clear', command=self.clear_kitap_listbox)
+        self.raf_ara_button = tk.Button(master, text='Raf Ara', command=self.raf_ara)
+        self.yazar_ara_button = tk.Button(master, text='Yazar Ara', command=self.yazar_ara)
+        self.kitapevi_ara_button = tk.Button(master, text='Kitap Evi Ara', command=self.kitapevi_ara)
+        self.raf_ekle_button = tk.Button(master, text='Raf Ekle', command=self.raf_ekle)
+        self.son_odunc_alinmalar_button = tk.Button(master, text='Son Ödünç Alınmalar', command=self.son_odunc_alinmalar)
+
+        self.master.grid_columnconfigure(0, weight=1)
+        self.master.grid_columnconfigure(1, weight=3)
+
+        self.ekle_button.grid(row=0, column=0, padx=5, pady=5, sticky='w')
+        self.ara_button.grid(row=0, column=1, padx=5, pady=5, sticky='w')
+        self.raf_ekle_button.grid(row=1, column=0, padx=5, pady=5, sticky='w')
+        self.tur_ara_button.grid(row=1, column=1, padx=5, pady=5, sticky='w')
+        self.odunc_al_button.grid(row=2, column=0, padx=5, pady=5, sticky='w')
+        self.iade_et_button.grid(row=3, column=0, padx=5, pady=5, sticky='w')
+        self.kitapevi_ara_button.grid(row=3, column=1, padx=5, pady=5, sticky='w')
+        self.raf_ara_button.grid(row=4, column=1, padx=5, pady=5, sticky='w')
+        self.yazar_ara_button.grid(row=2, column=1, padx=5, pady=5, sticky='w')
+        self.butun_kitaplar_button.grid(row=5, column=0, padx=5, pady=5, sticky='w')
+        self.listele_button.grid(row=4, column=0, padx=5, pady=5, sticky='w')
+        self.clear_button.grid(row=9, column=0, columnspan=2, padx=5, pady=5, sticky='w')
+        self.sil_button.grid(row=9, column=1, padx=5, pady=5, sticky='w')
+        self.son_odunc_alinmalar_button.grid(row=6, column=0, padx=5, pady=5, sticky='w')
+
+        self.kitap_listbox = tk.Listbox(master, width=50, height=10)
+        self.kitap_listbox.grid(row=8, column=0, columnspan=2, padx=5, pady=5, sticky='w')
+
+        scrollbar = tk.Scrollbar(master, orient=tk.VERTICAL, command=self.kitap_listbox.yview)
+        scrollbar.grid(row=8, column=2, padx=5, pady=5, sticky='ns')
+
+        self.kitap_listbox.configure(yscrollcommand=scrollbar.set)
+
+
+    def custom_dialog(self, title, prompt):
+        dialog = tk.Toplevel(self.master)
+        dialog.title(title)
+        dialog.geometry("300x100")
+        
+        label = tk.Label(dialog, text=prompt)
+        label.pack(pady=5)
+        
+        entry = tk.Entry(dialog)
+        entry.pack(pady=5)
+        
+        # Ensure focus and selection after dialog is fully initialized
+        def set_focus_and_select():
+            entry.focus_force()
+            entry.select_range(0, 'end')
+            entry.icursor('end')
+        
+        dialog.after(200, set_focus_and_select)  # Longer delay for better reliability
+
+
+
+        
+        # Bind Enter key to trigger OK action and ESC to trigger Cancel
+        entry.bind('<Return>', lambda event: on_ok())
+        entry.bind('<Escape>', lambda event: on_cancel())
+        
+        result = None
+
+
+        
+        def on_ok():
+            nonlocal result
+            result = entry.get()
+            dialog.destroy()
+            
+        def on_cancel():
+            dialog.destroy()
+            
+        ok_button = tk.Button(dialog, text="OK", command=on_ok)
+        ok_button.pack(side=tk.LEFT, padx=10)
+        
+        cancel_button = tk.Button(dialog, text="Cancel", command=on_cancel)
+        cancel_button.pack(side=tk.RIGHT, padx=10)
+        
+        dialog.transient(self.master)
+        dialog.grab_set()
+        self.master.wait_window(dialog)
+        
+        return result
+
+    def kitap_ekle(self):
+        ad = self.custom_dialog('Kitap Ekle', 'Kitap Adı:')
+        if ad is None or ad == "":  # Stop if Cancel or empty
+            messagebox.showerror('Hata', 'Kitap Adı Olmalıdır')
+            return
+        yazar = self.custom_dialog('Kitap Ekle', 'Yazar Adı:')
+        if yazar is None or yazar == "":  # Stop if Cancel or empty
+            messagebox.showerror('Hata', 'Yazar Adı Olmalıdır')
+            return
+        tur = self.custom_dialog('Kitap Ekle', 'Tür (Eğer Yok ise Geç):')
+        if tur is None:  # Stop if Cancel
+            return
+        kitapevi = self.custom_dialog('Kitap Ekle', 'Kitapevi (Eğer Yok ise Geç):')
+        if kitapevi is None:  # Stop if Cancel
+            return
+        odunc_alan = self.custom_dialog('Kitap Ekle', 'Kitabı Ödünç alan (Eğer Yok ise Geç):')
+        if odunc_alan is None:  # Stop if Cancel
+            return
+        raf = self.custom_dialog('Kitap Ekle', 'Raf Adı/No (Eğer Yok ise Geç):')
+        if raf is None:  # Stop if Cancel
+            return
+
+        self.master.focus_force()
+        # Handle empty values consistently
+        tur = tur if tur else "Tür Yok"
+        kitapevi = kitapevi if kitapevi else "Kitapevi Yok"
+        odunc_alan = odunc_alan if odunc_alan else "Ödünç Alan Yok"
+        raf = raf if raf else "Raf Yok"
+
+
+        sonuc = self.kutuphane.kitap_ekle(ad, yazar, tur, odunc_alan, raf, kitapevi)
+        messagebox.showinfo('Kitap Ekle', sonuc)
+
+
+    def kitap_ara(self):
+        ad = simpledialog.askstring('Kitap Ara', 'Kitap Adı:')
+        kitap = self.kutuphane.kitap_ara(ad)
+        if ad is None:
+             messagebox.showerror('Hata', 'Kitap Adı Gerekli')
+             return
+        kitaplar = self.kutuphane.kitap_ara(ad)
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no:{kitap.raf}\nÖdünç Alındı mı: {'Evet' if kitap.odunc_alindi_mi else 'Hayır'}\nAdet :{kitap.adet}\n\n"
+            messagebox.showinfo("Kitap Listesi", kitap_listesi)
+
+        else:
+            messagebox.showerror('Hata', f"'{ad}' adında kitap bulunamadı.")
+
+
+    def tur_ara(self):
+        tur = simpledialog.askstring('Tür Ara', 'Kitap Türü:')
+        if tur is None:
+            messagebox.showerror('Hata', 'Kitap Türü Gerekli')
+            return
+        kitaplar = self.kutuphane.kitap_tur_ara(tur)
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no:{kitap.raf}\nÖdünç Alındı mı: {'Evet' if kitap.odunc_alindi_mi else 'Hayır'}\nAdet :{kitap.adet}\n\n"
+           # Create a new window with a Text widget and a scrollbar
+            window = tk.Toplevel(self.master)
+            window.title("Tur Ara")
+            window.geometry("400x300")
+
+
+            text_widget = tk.Text(window, width=50, height=15)
+            text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+            # Associate the scrollbar with the text widget
+            text_widget.config(yscrollcommand=scrollbar.set)
+            scrollbar.config(command=text_widget.yview)
+
+            text_widget.insert(tk.INSERT, kitap_listesi)
+            text_widget.config(state='disabled')
+        else:
+            messagebox.showerror('Hata', f"'{tur}' türünde kitap bulunamadı.")
+
+
+    def yazar_ara(self):
+        yazar = simpledialog.askstring('Yazar Ara', 'Yazar Adı:')
+        if yazar is None or yazar == "":
+            messagebox.showerror('Hata', 'Yazar Adı Gerekli')
+            return
+        kitaplar = self.kutuphane.yazar_ara(yazar)  
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: {'Evet' if kitap.odunc_alindi_mi else 'Hayır'}\nAdet :{kitap.adet}\n\n"
+        
+            window = tk.Toplevel(self.master)
+            window.title("Yazar Ara")
+            window.geometry("400x300")
+
+            text_widget = tk.Text(window, width=50, height=15)
+            text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        # Associate the scrollbar with the text widget
+            text_widget.config(yscrollcommand=scrollbar.set)
+            scrollbar.config(command=text_widget.yview)
+
+            text_widget.insert(tk.INSERT, kitap_listesi)
+            text_widget.config(state='disabled')
+        else:
+            messagebox.showerror('Hata', f"'{yazar}' yazarına ait kitap bulunamadı.")
+   
+
+    def kitapevi_ara(self):
+        kitapevi = simpledialog.askstring('Kitap Evi Ara', 'Kitap Evi Adı:')
+        if kitapevi is None or kitapevi == "":
+            messagebox.showerror('Hata', 'Kitap Evi Adı Gerekli')
+            return
+        kitaplar = self.kutuphane.kitapevi_ara(kitapevi)
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: {'Evet' if kitap.odunc_alindi_mi else 'Hayır'}\nAdet :{kitap.adet}\n\n"
+        
+            window = tk.Toplevel(self.master)
+            window.title("Kitap Evi Ara")
+            window.geometry("400x300")
+
+            text_widget = tk.Text(window, width=50, height=15)
+            text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        
+            text_widget.config(yscrollcommand=scrollbar.set)
+            scrollbar.config(command=text_widget.yview)
+
+            text_widget.insert(tk.INSERT, kitap_listesi)
+            text_widget.config(state='disabled')
+        else:
+            messagebox.showerror('Hata', f"'{kitapevi}' yayınevine ait kitap bulunamadı.")
+    
+
+    def raf_ara(self):
+        raf = simpledialog.askstring('Raf Ara', 'Raf Adı:')
+        if raf is None or raf == "":
+            messagebox.showerror('Hata', 'Raf Adı Gerekli')
+            return
+        kitaplar = self.kutuphane.raf_ara(raf)  # Use the method to search by shelf
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: {'Evet' if kitap.odunc_alindi_mi else 'Hayır'}\nAdet :{kitap.adet}\n\n"
+        
+            window = tk.Toplevel(self.master)
+            window.title("Raf Ara")
+            window.geometry("400x300")
+
+            text_widget = tk.Text(window, width=50, height=15)
+            text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+            text_widget.config(yscrollcommand=scrollbar.set)
+            scrollbar.config(command=text_widget.yview)
+
+            text_widget.insert(tk.INSERT, kitap_listesi)
+            text_widget.config(state='disabled')
+        else:
+            messagebox.showerror('Hata', f"'{raf}' rafında kitap bulunamadı.")
+
+
+    def odunc_al(self):
+        ad = simpledialog.askstring('Ödünç Al', 'Kitap Adı:')
+        sonuc = self.kutuphane.odunc_al(ad)
+        messagebox.showinfo('Ödünç Al', sonuc)
+
+
+    def iade_et(self):
+        ad = simpledialog.askstring('İade Et', 'Kitap Adı:')
+        if ad is None or ad == "":
+            messagebox.showerror('Hata', 'İade Etme İşlemi İptal Edildi')
+            return
+        sonuc = self.kutuphane.iade_et(ad)
+        messagebox.showinfo('İade Et', sonuc)
+
+
+    def kitap_listele(self):
+        self.kitap_listbox.delete(0, tk.END)
+        kitaplar = self.kutuphane.kitap_listele()
+        for kitap in kitaplar:
+            tur = kitap.tur if kitap.tur else "Tür Yok"
+            raf = kitap.raf if kitap.raf is not None else "Raf Yok"
+            kitapevi = kitap.kitapevi if kitap.kitapevi is not None else "Tür Yok"  # Handle None for kitapevi
+            if kitap.odunc_alindi_mi:
+                self.kitap_listbox.insert(tk.END, f"{kitap.ad} - {kitap.yazar} - {tur} - {kitap.odunc_alan} - {raf} - {kitapevi} - Adet: {kitap.adet}")
+            else:
+                self.kitap_listbox.insert(tk.END, f"{kitap.ad} - {kitap.yazar} - {tur} - {raf} - {kitapevi} - Adet: {kitap.adet}")
+
+
+    def kitap_sil(self):
+        ad = simpledialog.askstring('Kitap Sil', 'Kitap Adı:')
+        if ad is None:
+            messagebox.showerror('Hata', 'Kitap Adı Gerekli. Kitap silinemedi')
+            return
+        self.kutuphane.cursor.execute("DELETE FROM kitaplar WHERE ad=?", (ad,))
+        self.kutuphane.conn.commit()
+        self.kitaplar = self.kutuphane.kitap_listele()
+        messagebox.showinfo('Kitap Sil', f"'{ad}' adlı kitap silindi.")
+
+
+    def butun_kitaplar(self):
+        kitap_listesi = ""
+        for kitap in self.kutuphane.kitap_listele():
+            if kitap.odunc_alindi_mi:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: Evet\nÖdünç Alan: {kitap.odunc_alan}\n\n"
+            else:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: Hayır\n\n"
+
+    # Create a new window with a Text widget and a scrollbar
+        window = tk.Toplevel(self.master)
+        window.title("Bütün Kitaplar")
+        window.geometry("400x300")
+
+        text_widget = tk.Text(window, width=50, height=15)
+        text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+ 
+        scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL, command=text_widget.yview)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        text_widget.config(yscrollcommand=scrollbar.set)
+
+        text_widget.insert(tk.INSERT, kitap_listesi)
+        text_widget.config(state='disabled')
+    
+
+    def raf_ekle(self):
+        shelf_options = ['A1-Tarih', 'A2-Tarih', 'A3-Tarih', 'A4-Tarih', 'A5-Tarih', 'A6-Tarih',
+                     'B1-Dünya Edebiyatı', 'B2-Dünya Edebiyatı', 'B3-Dünya Edebiyatı', 'B4-Dünya Edebiyatı', 'B5-Dünya Edebiyatı', 'B6-Dünya Edebiyatı',
+                     'C1-Dünya Edebiyatı', 'C2-Dünya Edebiyatı', 'C3-Dünya Edebiyatı', 'C4-Dünya Edebiyatı', 'C5-Dünya Edebiyatı', 'C6-Dünya Edebiyatı', 
+                     'D1-Türk Edebiyatı', 'D2-Türk Edebiyatı', 'D3-Türk Edebiyatı', 'D4-Türk Edebiyatı', 'D5-Türk Edebiyatı', 'D6-Türk Edebiyatı', 
+                     'E1-Çağdaş Türk Edebiyatı', 'E2-Çağdaş Türk Edebiyatı', 'E3-Çağdaş Türk Edebiyatı', 'E4-Çağdaş Türk Edebiyatı', 'E5-Çağdaş Türk Edebiyatı', 'E6-Çağdaş Türk Edebiyatı', 
+                     'F1-Şiir', 'F2-Şiir', 'F3-Şiir', 'F4-Öykü', 'F5-Piyes', 'F6-Piyes', 
+                     'G1-Karışık', 'G2-Karışık', 'G3-Karışık', 'G4-Karışık', 'G5-Karışık', 'G6-Karışık', 
+                     'H1-Çağdaş Türk Edebiyatı', 'H2-Çağdaş Türk Edebiyatı', 'H3-Çağdaş Türk Edebiyatı', 'H4-Çağdaş Türk Edebiyatı', 'H5-Çağdaş Türk Edebiyatı', 'H6-Çağdaş Türk Edebiyatı', 
+                     'I1-Karışık', 'I2-Karışık', 'I3-Yabancı Dil', 'I4-Yabancı Dil', 'I5-Yabancı Dil', 'I6-Gençlik', 
+                     'J1-Felsefe', 'J2-Felsefe', 'J3-Felsefe', 'J4-Psikoloji', 'J5-Psikoloji', 'J6-Psikoloji', 
+                     'K1-Ansiklopedi', 'K2-Ansiklopedi', 'K3-Ansiklopedi', 'K4-Ansiklopedi', 'K5-Din', 'K6-Din',
+                     'L1-Ansiklopedi', 'L2-Ansiklopedi', 'L3-Bilim', 'L4-Bilim', 'L5-Karışık', 'L6-Karışık']
+
+        shelf_window = tk.Toplevel(self.master)
+        shelf_window.title("Select Shelf")
+        shelf_window.geometry("350x300")
+        shelf_window.configure(bg='#C8CBB0')
+        shelf_listbox = tk.Listbox(shelf_window, height=14, width=27, selectmode=tk.SINGLE)
+        for option in shelf_options:
+            shelf_listbox.insert(tk.END, option)
+        shelf_listbox.pack(pady=10)
+    
+    # Use a lambda function to pass shelf_listbox to confirm_selection
+        confirm_button = tk.Button(shelf_window, text="Confirm", command=lambda: self.confirm_selection(shelf_listbox))
+        confirm_button.pack(pady=10)
+       
+
+    def confirm_selection(self, shelf_listbox):
+        try:
+            selected_shelf = shelf_listbox.get(shelf_listbox.curselection())
+        except tk.TclError:
+            messagebox.showerror('Hata', 'Önce Raf Seçmelisin.')
+            return
+
+        kitap_ad = simpledialog.askstring('Raf ekle', 'Kitabın adı ne ?:')
+        if kitap_ad is None or kitap_ad == "":
+            messagebox.showerror('Error', 'Kitap Adı Gerekli')
+            return
+
+        self.kutuphane.cursor.execute("UPDATE kitaplar SET raf=? WHERE ad=?", (selected_shelf, kitap_ad))
+        self.kutuphane.conn.commit()
+        messagebox.showinfo('Add Shelf', f"'{selected_shelf}' ile '{kitap_ad}' eşleştirildi.")
+        shelf_listbox.master.master.destroy()
+    def son_odunc_alinmalar(self):
+        kitaplar = self.kutuphane.son_odunc_alinmalar()
+        if kitaplar:
+            kitap_listesi = ""
+            for kitap in kitaplar:
+                kitap_listesi += f"Ad: {kitap.ad}\nYazar: {kitap.yazar}\nTür: {kitap.tur}\nKitapevi: {kitap.kitapevi}\nraf/no: {kitap.raf}\nÖdünç Alındı mı: Evet\nÖdünç Alan: {kitap.odunc_alan}\nÖdünç Alınma Tarihi: {kitap.odunc_tarihi}\n\n"
+        
+        # Create a new window with a Text widget and a scrollbar
+            window = tk.Toplevel(self.master)
+            window.title("Son Ödünç Alınmalar")
+            window.geometry("400x300")
+
+            text_widget = tk.Text(window, width=50, height=15)
+            text_widget.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            scrollbar = tk.Scrollbar(window, orient=tk.VERTICAL, command=text_widget.yview)
+            scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+            text_widget.config(yscrollcommand=scrollbar.set)
+            text_widget.insert(tk.INSERT, kitap_listesi)
+            text_widget.config(state='disabled')
+        else:
+            messagebox.showerror('Hata', 'Hiçbir ödünç alınmış kitap bulunamadı.')
+           
+   
+    def clear_kitap_listbox(self):
+        self.kitap_listbox.delete(0, tk.END)
+
+root = tk.Tk()
+root.configure(bg='#C8CBB0')
+root.geometry("380x465")
+app = KutuphaneGUI(root)
+root.mainloop()
+
+#kitap evi yerine herşey tür olarak geçmiş bunu düzeltmek kolay olmayacağı için bıraktım
